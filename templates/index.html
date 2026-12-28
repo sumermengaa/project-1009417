@@ -1,0 +1,74 @@
+{% extends "layout.html" %}
+{% block content %}
+  <h1>Textbook Listings</h1>
+
+  <form class="filter-form" method="get" action="{{ url_for('index') }}">
+    <input type="text" name="q" placeholder="Search title..." value="{{ q }}">
+    <input type="text" name="course" placeholder="Course code (e.g. CS101)" value="{{ course }}">
+    <input type="number" step="0.01" name="max_price" placeholder="Max price" value="{{ max_price }}">
+    <button type="submit">Filter</button>
+    <a href="{{ url_for('index') }}">Reset</a>
+  </form>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Course</th>
+        <th>Price</th>
+        <th>Seller</th>
+        <th>Offers</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in listings %}
+        <tr>
+          <td>{{ item.title }}</td>
+          <td>{{ item.course_code }}</td>
+          <td>${{ "%.2f"|format(item.price) }}</td>
+          <td>{{ item.seller_name }}</td>
+          <td>{{ item.offer_count }}</td>
+          <td>
+            {% if session.get("user_id") == item.user_id %}
+              <a href="{{ url_for('edit_listing', listing_id=item.id) }}">Edit</a>
+              <form class="inline" method="post" action="{{ url_for('delete_listing', listing_id=item.id) }}">
+                <button type="submit">Delete</button>
+              </form>
+            {% elif session.get("user_id") %}
+              <form class="inline" method="post" action="{{ url_for('make_offer', listing_id=item.id) }}">
+                <input type="number" step="0.01" name="amount" placeholder="Offer" style="width: 80px;" required>
+                <button type="submit">Make Offer</button>
+              </form>
+            {% else %}
+              <span>Login to offer</span>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6">No listings found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <script>
+    const form = document.querySelector('form[action="{{ url_for("index") }}"]');
+    const titleInput = form.querySelector('input[name="q"]');
+    const courseInput = form.querySelector('input[name="course"]');
+    const rows = document.querySelectorAll("tbody tr");
+
+    function liveFilter() {
+      const q = titleInput.value.trim().toLowerCase();
+      const c = courseInput.value.trim().toLowerCase();
+      rows.forEach((row) => {
+        if (row.children.length < 6) return;
+        const title = row.children[0].textContent.toLowerCase();
+        const course = row.children[1].textContent.toLowerCase();
+        row.style.display = (title.includes(q) && course.includes(c)) ? "" : "none";
+      });
+    }
+
+    titleInput.addEventListener("input", liveFilter);
+    courseInput.addEventListener("input", liveFilter);
+  </script>
+{% endblock %}
