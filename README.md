@@ -13,3 +13,6 @@ A Flask and SQLite web app for university students to register, log in, post use
    pip install -r requirements.txt
 ## Setup and Run
 pip install -r requirements.txt && python app.py
+
+## Features
+- Authentication, textbook listings, search, and demo database
