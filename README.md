@@ -11,3 +11,5 @@ A Flask and SQLite web app for university students to register, log in, post use
 1. Install packages:
    ```bash
    pip install -r requirements.txt
+## Setup and Run
+pip install -r requirements.txt && python app.py
