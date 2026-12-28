@@ -16,3 +16,6 @@ pip install -r requirements.txt && python app.py
 
 ## Features
 - Authentication, textbook listings, search, and demo database
+
+## Demo Video Notes
+- Walkthrough covers registration, login, listing creation, and SQLite persistence
