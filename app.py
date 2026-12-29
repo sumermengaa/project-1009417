@@ -20,8 +20,18 @@ def get_db():
 
 
 def init_db():
-    with get_db() as conn:
+    if not SCHEMA_PATH.exists():
+        return
+    conn = get_db()
+    try:
         conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# Ensure tables exist when started via `flask run`
+init_db()
 
 
 @app.route("/")
@@ -30,7 +40,8 @@ def index():
     course = (request.args.get("course") or "").strip().upper()
     max_price_raw = (request.args.get("max_price") or "").strip()
 
-    with get_db() as conn:
+    conn = get_db()
+    try:
         rows = conn.execute(
             """
             SELECT l.id, l.title, l.course_code, l.price, l.status, l.user_id,
@@ -42,6 +53,8 @@ def index():
             GROUP BY l.id
             """
         ).fetchall()
+    finally:
+        conn.close()
 
     listings = [dict(r) for r in rows]
 
@@ -76,15 +89,18 @@ def register():
             return render_template("register.html")
 
         pw_hash = generate_password_hash(password)
+        conn = get_db()
         try:
-            with get_db() as conn:
-                conn.execute(
-                    "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-                    (username, pw_hash),
-                )
+            conn.execute(
+                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                (username, pw_hash),
+            )
+            conn.commit()
         except sqlite3.IntegrityError:
             flash("That username is already taken.")
             return render_template("register.html")
+        finally:
+            conn.close()
 
         flash("Registration complete. You can now log in.")
         return redirect(url_for("login"))
@@ -96,11 +112,14 @@ def login():
     if request.method == "POST":
         username = (request.form.get("username") or "").strip()
         password = request.form.get("password") or ""
-        with get_db() as conn:
+        conn = get_db()
+        try:
             user = conn.execute(
                 "SELECT id, username, password_hash FROM users WHERE username = ?",
                 (username,),
             ).fetchone()
+        finally:
+            conn.close()
 
         if user is None or not check_password_hash(user["password_hash"], password):
             flash("Invalid username or password.")
@@ -133,11 +152,15 @@ def create_listing():
             return render_template("listing_form.html", listing=None)
 
         title, course_code, price = result
-        with get_db() as conn:
+        conn = get_db()
+        try:
             conn.execute(
                 "INSERT INTO listings (user_id, title, course_code, price) VALUES (?, ?, ?, ?)",
                 (session["user_id"], title, course_code, price),
             )
+            conn.commit()
+        finally:
+            conn.close()
         flash("Listing created.")
         return redirect(url_for("index"))
     return render_template("listing_form.html", listing=None)
@@ -146,8 +169,12 @@ def create_listing():
 @app.route("/listings/<int:listing_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_listing(listing_id):
-    with get_db() as conn:
+    conn = get_db()
+    try:
         listing = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    finally:
+        conn.close()
+
     if listing is None or listing["user_id"] != session["user_id"]:
         flash("You are not authorized to edit this listing.")
         return redirect(url_for("index"))
@@ -163,11 +190,15 @@ def edit_listing(listing_id):
             return render_template("listing_form.html", listing=listing)
 
         title, course_code, price = result
-        with get_db() as conn:
+        conn = get_db()
+        try:
             conn.execute(
                 "UPDATE listings SET title = ?, course_code = ?, price = ? WHERE id = ?",
                 (title, course_code, price, listing_id),
             )
+            conn.commit()
+        finally:
+            conn.close()
         flash("Listing updated.")
         return redirect(url_for("index"))
     return render_template("listing_form.html", listing=listing)
@@ -176,11 +207,15 @@ def edit_listing(listing_id):
 @app.route("/listings/<int:listing_id>/delete", methods=["POST"])
 @login_required
 def delete_listing(listing_id):
-    with get_db() as conn:
+    conn = get_db()
+    try:
         listing = conn.execute("SELECT user_id FROM listings WHERE id = ?", (listing_id,)).fetchone()
         if listing and listing["user_id"] == session["user_id"]:
             conn.execute("DELETE FROM listings WHERE id = ?", (listing_id,))
+            conn.commit()
             flash("Listing deleted.")
+    finally:
+        conn.close()
     return redirect(url_for("index"))
 
 
@@ -196,11 +231,19 @@ def make_offer(listing_id):
         flash("Please enter a valid offer amount.")
         return redirect(url_for("index"))
 
-    with get_db() as conn:
+    conn = get_db()
+    try:
+        listing = conn.execute("SELECT id FROM listings WHERE id = ?", (listing_id,)).fetchone()
+        if listing is None:
+            flash("Listing not found.")
+            return redirect(url_for("index"))
         conn.execute(
             "INSERT INTO offers (listing_id, buyer_id, amount) VALUES (?, ?, ?)",
             (listing_id, session["user_id"], amount),
         )
+        conn.commit()
+    finally:
+        conn.close()
     flash("Offer submitted.")
     return redirect(url_for("index"))
 
